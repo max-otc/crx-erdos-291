@@ -2,16 +2,13 @@ module
 
 public import OAI.NumberTheory.Transcendence.Fields.Core
 public import OAI.NumberTheory.Transcendence.Shared.PrimeLogs
+public import Schanuel
 
 @[expose] public section
 
 open OAI.NumberTheory.Transcendence IntermediateField Set
 
 namespace Erdos291
-
-/-- The precise complex Schanuel statement from OpenAI. -/
-def ComplexSchanuel : Prop := ∀ (n : ℕ) (z : Fin n → ℂ), LinearIndependent ℚ z →
-    n ≤ Algebra.trdeg ℚ (adjoin ℚ (range z ∪ range (Complex.exp ∘ z)))
 
 theorem reciprocal_prime_logs_algebraic (hs : ComplexSchanuel) :
     AlgebraicIndependent ℚ (fun p : Nat.Primes => 1 / Real.log (p : ℝ)) := by

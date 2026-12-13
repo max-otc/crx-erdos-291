@@ -14,7 +14,7 @@
 
 **Proof.** For an odd prime p and q = p^k, every n with (p−1)q ≤ n < pq has p dividing both a(n) and L(n) (`Digit.lean`). Kronecker's theorem stacks these intervals end to end in log scale (`Flow.lean`, `Stack.lean`, `Band.lean`, `Place.lean`, `Gap.lean`), which gives long runs of such n (`Results.lean`, `Targets.lean`). `PrimeReciprocals.lean` derives the independence of 1/log p from `ComplexSchanuel` through the openai/math prime-logarithm result.
 
-**Files.** `Challenge.lean` (statements), `Solution.lean` (proofs), the local files above, and `OAI/` (the five files of the openai/math import closure, unchanged, with `OAI/SHA256SUMS` and `OAI/LICENSE`).
+**Files.** `Challenge.lean` (statements), `Solution.lean` (proofs), `Schanuel.lean` (the hypothesis, with the text and imports of `Challenge.lean`), the local files above, and `OAI/` (the five files of the openai/math import closure, unchanged, with `OAI/SHA256SUMS` and `OAI/LICENSE`).
 
 **Build.** Lean v4.35.0-rc2, Mathlib `06535612`:
 
