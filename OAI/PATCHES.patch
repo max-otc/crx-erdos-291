@@ -1,0 +1,740 @@
+--- a/lean/OAI/NumberTheory/Transcendence/Arith/Place/Defs.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Arith/Place/Defs.lean
+@@ -83,11 +83,11 @@
+ def deg : ℕ := v.e * v.f
+ 
+ lemma e_pos : 0 < v.e := by
+-  let : AddMonoid.FG (𝓞 K) := AddMonoid.fg_of_addGroup_fg
++  let : AddMonoid.FG (𝓞 K) := AddGroup.fg_iff_addMonoid_fg.mp inferInstance
+   exact Ideal.ramificationIdx_pos ..
+ 
+ lemma f_pos : 0 < v.f := by
+-  let : AddMonoid.FG (𝓞 K) := AddMonoid.fg_of_addGroup_fg
++  let : AddMonoid.FG (𝓞 K) := AddGroup.fg_iff_addMonoid_fg.mp inferInstance
+   exact Ideal.inertiaDeg_pos ..
+ 
+ lemma deg_pos : 0 < v.deg := Nat.mul_pos v.e_pos v.f_pos
+--- a/lean/OAI/NumberTheory/Transcendence/Arith/Place/Value.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Arith/Place/Value.lean
+@@ -59,7 +59,7 @@
+ private lemma toNNReal_exp {b : ℝ≥0} (hb : b ≠ 0) (n : ℤ) :
+     (WithZeroMulInt.toNNReal hb (exp n) : ℝ) = (b : ℝ) ^ n := by
+   rw [WithZeroMulInt.toNNReal_neg_apply _ (by simp), NNReal.coe_zpow]
+-  simp [WithZero.exp]
++  simp
+ 
+ @[simp] lemma valToReal_zero : v.valToReal 0 = 0 := rfl
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Curves/RCost/Height.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Curves/RCost/Height.lean
+@@ -41,6 +41,7 @@
+ @[expose] public section
+ 
+ noncomputable section
++set_option synthInstance.maxHeartbeats 160000
+ 
+ namespace OAI.NumberTheory.Transcendence.Curves
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/PPModel.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/PPModel.lean
+@@ -36,8 +36,9 @@
+ 
+ def snView :
+     (coeffs (X ⋙ snF p)).hcell Y i ≃+
+-      Piece.H X Y i (Log (Qpbar p)) :=
+-  Piece.view X Y i (coeffs (snF p))
++      Piece.H X Y i (Log (Qpbar p)) := by
++  rw [Log_eq, DR_eq, coeffs_reindex]
++  exact Piece.view X Y i (coeffs (snF p))
+ 
+ /-- De Rham class associated to a log de Rham cohomology class on pairs. -/
+ def snClass :
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/PPOmegaAction.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/PPOmegaAction.lean
+@@ -65,35 +65,8 @@
+ abbrev snTruncate := (truncC p).rg
+ abbrev snBasicMap : (SSeries p).Map (ΩSeries p) := (basicC p).rg
+ 
+-set_option maxHeartbeats 4000000 in
+-lemma trunc_preserves : Preserves (logAct p) (ωAct p) (snTruncate p) := by
+-  have h₀ := (truncC_maps p).preserves
+-  constructor
+-  · intro L K h g
+-    have e : (logAct p).res h g = (aΩ p).rg.res h g := (snTwist g).dr_eq
+-    exact (congrArg (fun u => ((snTruncate p K).whisker (snBC g).op).comp u) e).trans
+-      (h₀.res h g)
+-  · intro L X
+-    have e : ((logAct p).cup L).app X = ((aΩ p).rg.cup L).app X :=
+-      congrArg (fun q => q.app X) (DiffSpace.cup_eval (spaces (snF p)))
+-    change (((logAct p).cup L).app X).Maps _ _ _ _
+-    rw [e]
+-    exact h₀.cup L X
+-
+ lemma basic_preserves : Preserves (sAct p) (ωAct p) (snBasicMap p) :=
+   (basicC_maps p).preserves
+-
+-private lemma rg_toTrunc_cut {J : Type*} [Category* J] {S : Sites J}
+-    (T : TrayCoeffs S) (L : ℕ) :
+-    ((T.toTrunc L).cdga.cxHom.arrow.rg).comp ((T.cdga.cx.cut L).ι.rg) = 0 := by
+-  rw [Coeffs.Hom.rg_arrow, ← Coeffs.Hom.rg_comp, TrayCoeffs.toTrunc_cut, Coeffs.Hom.rg_zero]
+-
+-set_option maxHeartbeats 4000000 in
+-lemma snTruncate_zero (L : ℕ) :
+-    (snTruncate p L).comp (Geo.Loginc (Qpbar p) L) = 0 := by
+-  have e : Geo.Loginc (Qpbar p) L = ((coeffs (snF p)).cut L).ι.rg :=
+-    (DiffSpace.formDegree (L : ℤ)).ι.hyper_eval (spaces (snF p))
+-  exact (congrArg (fun u => (snTruncate p L).comp u) e).trans (rg_toTrunc_cut (snOmega p) L)
+ 
+ lemma snBasic_qiso [Tray.Poincare.{0}] (L : ℕ) : (snBasicMap p L).Qiso := by
+   have h : (snBasic p L).FQ :=
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/PPProjective.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/PPProjective.lean
+@@ -24,10 +24,52 @@
+ 
+ attribute [local irreducible] CxSh.Arrow.rg CxSh.god Coeffs.Arrow.hcell
+ 
++section
++variable {S : LogSch} {I K : Type*} [Category* I] [Category* K]
++
++def evalView (G : J ⥤ I) (A : I ⥤ LogFam S) :
++    (coeffs (G ⋙ A)).hcell Y i ≃+
++      Piece.H G Y i (LogFam.eval DiffSpace.derived A) :=
++  Piece.view G Y i (coeffs A)
++
++set_option maxHeartbeats 450000 in
++private lemma evalView_pre (G : J ⥤ I) (A B : I ⥤ LogFam S) (η : B ⟶ A) (x) :
++    evalView Y i G B ((DMap.ofHom (Functor.whiskerLeft G η)).coeffArrow.hcell Y i x) =
++      evalView Y i G B (((DMap.ofHom η).coeffArrow.pre G).hcell Y i x) := by
++  let f := DMap.ofHom η
++  exact congrArg (fun u => evalView Y i G B (u.hcell Y i x)) (f.coeffArrow_whisker G)
++
++set_option maxHeartbeats 450000 in
++private lemma evalView_map (G : J ⥤ I) (A B : I ⥤ LogFam S) (η : B ⟶ A) (x) :
++    evalView Y i G B (((DMap.ofHom η).coeffArrow.pre G).hcell Y i x) =
++      Piece.map G Y i (DMap.ofHom η).coeffArrow.rg (evalView Y i G A x) :=
++  Piece.view_map G Y i (DMap.ofHom η).coeffArrow x
++
++set_option maxHeartbeats 450000 in
++private lemma evalView_nat (G : J ⥤ I) (A B : I ⥤ LogFam S) (η : B ⟶ A) (x) :
++    evalView Y i G B ((DMap.ofHom (Functor.whiskerLeft G η)).coeffArrow.hcell Y i x) =
++      Piece.map G Y i ((DMap.ofHom η).eval DiffSpace.derived) (evalView Y i G A x) := by
++  let f := DMap.ofHom η
++  exact (evalView_pre Y i G A B η x).trans ((evalView_map Y i G A B η x).trans
++    (congrArg (fun q => Piece.map G Y i q (evalView Y i G A x))
++      (f.eval_derived.trans f.dr_eq).symm))
++
++set_option maxHeartbeats 600000 in
++private lemma evalView_over (G : J ⥤ I) (F : I ⥤ K)
++    (A : I ⥤ LogFam S) (B : K ⥤ LogFam S) (η : F ⋙ B ⟶ A) (x) :
++    evalView Y i (G ⋙ F) B
++      ((DMap.ofHom (Functor.whiskerLeft G η)).coeffArrow.hcell Y i x) =
++      Piece.map G Y i (P := LogFam.eval DiffSpace.derived A)
++        (Q := F.op ⋙ LogFam.eval DiffSpace.derived B) ((DMap.ofHom η).eval DiffSpace.derived)
++        (evalView Y i G A x) :=
++  evalView_nat Y i G A (F ⋙ B) η x
++
++end
++
+ def openView :
+     (coeffs (openUnits Z)).hcell Y i ≃+
+       Piece.H Z Y i (N (Qpbar p)) :=
+-  Piece.view Z Y i (coeffs (ofSFT (Sp (Qpbar p))))
++  evalView Y i Z (ofSFT (Sp (Qpbar p)))
+ 
+ /-- The map of cohomology on the diagram to the de Rham group. -/
+ def openClass :
+@@ -62,8 +104,7 @@
+ lemma openView_snJ (x) :
+     openView (X ⋙ openF p) Y i ((DMap.ofHom (snJ X)).coeffArrow.hcell Y i x) =
+       map X Y i (LogOpen (Qpbar p)) (snView X Y i x) :=
+-  view_over X Y i (openF p) (Q := coeffs (ofSFT _))
+-    (DMap.ofHom (SnPair.logJNat _)).coeffArrow x
++  evalView_over Y i X (openF p) (snF p) (ofSFT _) (SnPair.logJNat _) x
+ 
+ attribute [local irreducible] DiffSpace.derived LogFam.space LogFam.Map.space
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/UnitComparison.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Absolute/UnitComparison.lean
+@@ -179,9 +179,14 @@
+     (hy : (dlogInput B).gGlobal y)
+     (he : B.logJ.hom.log.gRawMap y = gUnitRaw B.U.X b)
+ 
+-abbrev logClass :
++lemma log_eq_coeffs (p : ℕ) [Fact p.Prime] :
++    Log (Qpbar p) = (LogFam.coeffs (snF p)).Rsections :=
++  (Geo.Log_eq (Qpbar p)).trans (LogFam.DR_eq (snF p))
++
++def logClass :
+     ((Log (Qpbar p)).obj (op B)).H 1 :=
+-  B.family.diff.symbol hy
++  ((Loginto (Qpbar p)).app (op B)).H 1
++    (((LogΓ (Qpbar p)).obj (op B)).cl (B.family.diff.gDlog₁ hy))
+ 
+ include hy he in
+ lemma sn_symbol :
+@@ -190,30 +195,58 @@
+   exact (snChart p).UBmap_symbol ((baseK p).chart.reindex (openF p)) L B (.id _)
+     (snCenters p).pl (sn_chart p) hy
+ 
++private lemma cast_series_heq {P P' Q : Series.{0} (Sn p)} (e : P = P') (f : P'.Map Q) :
++    HEq (show P.Map Q from by rw [e]; exact f) f := by
++  subst P'
++  rfl
++
++private lemma cast_series_apply {P P' Q : Series.{0} (Sn p)} (e : P = P')
++    (f : P.Map Q) (f' : P'.Map Q) (hf : HEq f f') (L : ℕ) (B : Sn p) (i : ℤ)
++    (eL : P L = P' L) (x : ((P' L).obj (op B)).H i) :
++    ((f L).app (op B)).H i
++      (Eq.mpr (congrArg (fun F : (Sn p)ᵒᵖ ⥤ Cx => ((F.obj (op B)).H i : Type)) eL) x) =
++      ((f' L).app (op B)).H i x := by
++  subst P'
++  cases eq_of_heq hf
++  rfl
++
++private lemma logTruncate_heq (p : ℕ) [Fact p.Prime] :
++    HEq (logTruncate p) (snTruncate p) :=
++  cast_series_heq (logSeries_eq p) (snTruncate p)
++
++private lemma into_eval_cast {J : Type*} [Category* J] (S : DiffSpace.SheafTheory)
++    (X : J ⥤ DiffSpace) (j : J) (i : ℤ)
++    (x : ((S.global.eval X).obj (op j)).H i) :
++    ((S.into.eval X).app (op j)).H i x =
++      Eq.mpr (congrArg (fun F : Jᵒᵖ ⥤ Cx => ((F.obj (op j)).H i : Type)) (S.hyper_eval X))
++        (((S.coeffs X).intoRsections.app (op j)).H i x) := rfl
++
+ lemma sn_matches :
+     here B 1 (snBasic p L) ((snChart p).symbol L B y) =
+-      here B 1 ((snOmega p).toTrunc L) (logClass B hy) :=
+-  DiffSh.AllowsBase.fine_symbol hy (permits p B) _ rfl L
+-
+-private lemma symbol_allows {S T : Site} {R : RingSh S} {U : RingSh T}
+-    {P : PrelogSh R} {Q : PrelogSh U} {f : Geom T S}
+-    {r : RingSh.Map f R U} {φ : P.Map Q r}
+-    {D : DiffSh P} {E : DiffSh Q} (h : D.Allows E φ)
+-    {y z} (hy : P.gGlobal y) (hz : Q.gGlobal z) (he : φ.gRawMap y = z) :
+-    h.map.cx.rg.H 1 (D.symbol hy) = E.symbol hz := by
+-  unfold DiffSh.symbol
+-  rw [← AddMonoidHom.comp_apply, ← Cx.Hom.comp_H,
+-    ← CxSh.Arrow.intoRsections, Cx.Hom.comp_H, AddMonoidHom.comp_apply,
+-    Cx.Hom.H_cl _ (D.cycle_gDlog₁ hy), h.global_gDlog₁ hy hz he]
++      (((logTruncate p L).app (op B)).H 1) (logClass B hy) := by
++  have hlog : logClass B hy =
++      Eq.mpr (congrArg (fun F : (Sn p)ᵒᵖ ⥤ Cx => ((F.obj (op B)).H 1 : Type)) (log_eq_coeffs p))
++        (B.family.diff.symbol hy) :=
++    into_eval_cast DiffSpace.deRham (LogFam.spaces (snF p)) B 1
++      (((LogΓ (Qpbar p)).obj (op B)).cl (B.family.diff.gDlog₁ hy))
++  rw [hlog, cast_series_apply (logSeries_eq p) (logTruncate p) (snTruncate p) (logTruncate_heq p)
++    L B 1 (log_eq_coeffs p) (B.family.diff.symbol hy)]
++  exact DiffSh.AllowsBase.fine_symbol hy (permits p B) _ rfl L
+ 
+ include he in
+ lemma logClass_deRham :
+     singleFromLog 1 B (logClass B hy) = B.U.dlogD b := by
+   apply (singleD 1 B.U).injective
+   rw [singleFromLog_eq, SFT.dlogD, SFT.singleD_formsD, dRforms,
+-    Cx.NatX.comp_app, Cx.Hom.comp_H, AddMonoidHom.comp_apply]
++    Cx.NatX.comp_app, Cx.Hom.comp_H, AddMonoidHom.comp_apply, logClass]
+   apply congrArg
+-  exact symbol_allows (LogFam.Map.allows B.logJ) hy (gGlobal_gUnitRaw b) he
++  have hcomm := Cx.square_H_apply
++    (congrArg (fun u : Cx.NatX _ _ => u.app (op B)) (logsMap_open (K := Qpbar p) DiffSpace.into))
++    (((LogΓ (Qpbar p)).obj (op B)).cl (B.family.diff.gDlog₁ hy))
++  refine hcomm.trans ?_
++  apply congrArg
++  exact (Cx.Hom.H_cl _ (B.family.diff.cycle_gDlog₁ hy)).trans
++    (congrArg _ ((LogFam.Map.allows B.logJ).global_gDlog₁ hy (gGlobal_gUnitRaw b) he))
+ 
+ set_option maxHeartbeats 1000000 in
+ lemma witness_unit {e : Cyclo p (O p)} {κ : (single B.U).ETZ p 1}
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Artin/Cross.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Artin/Cross.lean
+@@ -137,18 +137,6 @@
+       pullETZX (SFT.forget _) p i f (Z.BETIsoZ s p i x) :=
+   (BETOp_pullB s p i f).isoZ x
+ 
+-variable {i} in
+-lemma BETIsoZ_δB (f : X ⟶ Z) (e : i+1=j) (x) :
+-    (cone f).BETIsoZ s p j (δB s ℤ_[p] f e x) =
+-      δETZX (SFT.forget _) p f e (X.BETIsoZ s p i x) :=
+-  (BETOp_delta s p f e).isoZ x
+-
+-variable (X) {i} in
+-lemma BETIsoZ_shiftB {d} (e : d+j=i) (x) :
+-    X.BETIsoZ s p j (X.shiftB s ℤ_[p] e x) =
+-      X.shiftETZX (SFT.forget _) p e ((X.shift d).BETIsoZ s p i x) :=
+-  (X.BETOp_shift s p e).isoZ x
+-
+ variable {s} in
+ lemma Along.BETIso_pullB {u : Sp K ⟶ Sp L} (f : Along X Y u)
+     (p : ℕ) [Fact p.Prime] (i : ℤ) (h : u.pt s = t) (x) :
+@@ -159,18 +147,6 @@
+     X.BETIso s p i (pullB s ℚ_[p] i f x) =
+       pullETX (SFT.forget _) p i f (Z.BETIso s p i x) :=
+   (BETOp_pullB s p i f).iso x
+-
+-variable {i} in
+-lemma BETIso_δB (f : X ⟶ Z) (e : i+1=j) (x) :
+-    (cone f).BETIso s p j (δB s ℚ_[p] f e x) =
+-      δETX (SFT.forget _) p f e (X.BETIso s p i x) :=
+-  (BETOp_delta s p f e).iso x
+-
+-variable (X) {i} in
+-lemma BETIso_shiftB {d} (e : d+j=i) (x) :
+-    X.BETIso s p j (X.shiftB s ℚ_[p] e x) =
+-      X.shiftETX (SFT.forget _) p e ((X.shift d).BETIso s p i x) :=
+-  (X.BETOp_shift s p e).iso x
+ 
+ end Cell
+ end
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Frob/Purity.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Frob/Purity.lean
+@@ -207,9 +207,15 @@
+   have := s.complete
+   {
+     sp f i := Vertex.pull s.reduction o f i
+-    sp_red f _ := LinearMap.ext (fun x => Vertex.pull_red s.reduction o f x)
++    sp_red f i := by
++      apply LinearMap.ext
++      intro x
++      rw [pullO, Cx.Hom.HLinear_apply]
++      exact Vertex.pull_red s.reduction o f x
+     sp_comp f g i := Vertex.pull_comp s.reduction o f g i
+-    sp_cup f _ _ _ h x y := Vertex.pull_cup s.reduction o m f h x y
++    sp_cup f _ _ _ h x y := by
++      rw [cupO_apply, cupO_apply]
++      exact Vertex.pull_cup s.reduction o m f h x y
+   }
+ 
+ open Cell LogFam Geo PP
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Frob/RelayEval.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Frob/RelayEval.lean
+@@ -398,12 +398,18 @@
+     (hd : Good D) (α : R →+* W p)
+     (c : SFT.CartNat (Sp.map (generify α)) X D)
+ 
++private lemma openView_mapN (G : J ⥤ SchFT (Qpbar p)) (Y : Cell J) (i : ℤ)
++    (x : (Y.map G).HN i) :
++    openView G Y i ((openView G Y i).symm (Y.mapN G i x)) =
++      Piece.pin G Y i (Geo.N (Qpbar p)) x :=
++  ((openView G Y i).apply_symm_apply _).trans (Y.mapN_apply x)
++
+ set_option maxHeartbeats 450000 in
+ lemma fromN_eq_open (x : (A.map X).HN i) :
+-    (A.map X).fromN i x = openClass X A i (A.mapN X i x) := by
+-  have h : openView X A i (A.mapN X i x) = Piece.pin X A i (Geo.N (Qpbar p)) x :=
+-    Piece.view_hpre X A i (LogFam.coeffs (LogFam.ofSFT (Sp (Qpbar p)))) x
+-  exact ((openClass_apply X A i (A.mapN X i x)).trans
++    (A.map X).fromN i x = openClass X A i ((openView X A i).symm (A.mapN X i x)) := by
++  have h : openView X A i ((openView X A i).symm (A.mapN X i x)) = Piece.pin X A i (Geo.N (Qpbar p)) x :=
++    openView_mapN X A i x
++  exact ((openClass_apply X A i ((openView X A i).symm (A.mapN X i x))).trans
+     (congrArg ((A.map X).fromN i) ((congrArg (Piece.pin X A i (Geo.N (Qpbar p))).symm h).trans
+       ((Piece.pin X A i (Geo.N (Qpbar p))).symm_apply_apply x)))).symm
+ 
+@@ -423,9 +429,14 @@
+ lemma inc : OverCenter (X := X) (chart D) α (centers hd α c) :=
+   overModel α c
+ 
++private lemma supplies_matches {K : Type} [CommRing K] (E : J ⥤ SchFT K)
++    {L : ℕ∞} {z : H E A i} {b : (source E L).hcell A i} (h : Supplies z b) :
++    Matches (permits_units E) ((evalView A i E (LogFam.ofSFT (Sp K))).symm z) b :=
++  Eq.symm h
++
+ lemma Supplies.agrees {L : ℕ∞} {x : H D A i} {a : (source D L).hcell A i} (ha : Supplies x a) :
+-    (overModel α c).Agrees (permits_units X) L (pullH c A i x) a :=
+-  (ha.map le_rfl c.units).symm
++    (overModel α c).Agrees (permits_units X) L ((openView X A i).symm (pullH c A i x)) a :=
++  supplies_matches X (ha.map le_rfl c.units)
+ 
+ variable (pp : PP) [pp.Model]
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/PBC/Stone.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/PBC/Stone.lean
+@@ -104,7 +104,7 @@
+   le i j := j.set ≤ i.set ∧ i.height.down ≤ j.height.down
+   le_refl _ := ⟨le_rfl, le_rfl⟩
+   le_trans _ _ _ h h' := ⟨h'.1.trans h.1, h.2.trans h'.2⟩
+-  le_antisymm _ _ h h' := Index.ext (h'.1.antisymm h.1) (ULift.ext _ _ (h.2.antisymm h'.2))
++  le_antisymm _ _ h h' := Index.ext (h'.1.antisymm h.1) (ULift.ext (h.2.antisymm h'.2))
+ 
+ public instance : IsDirectedOrder (Index x) where
+   directed i j :=
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Relative/ChartModel.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Relative/ChartModel.lean
+@@ -134,6 +134,9 @@
+     ⟨((h.pullD r).hcell W i).toAddHom, h.pullD_act r W i⟩
+   f
+ 
++lemma wrapped_apply (W : Cell J) (i : ℤ) (x : (u M m).hcell W i) :
++    wrapped h r W i x = (h.pullD r).hcell W i x := rfl
++
+ lemma wrapped_nat
+     {C : Type} [CommRing C] {T : LogSch} {Y : J ⥤ LogFam T} {t : T.X ⟶ Sp C}
+     {τ : A →+* C} {k : spaceOf Y ⟶ plain M}
+@@ -142,11 +145,12 @@
+     (φ : B →+* C) (e : v.hom ≫ s = t ≫ Sp.map φ) (ec : φ.comp σ = τ)
+     (ej : ∀ i, (g.app i).hom.hom ≫ j.app i = k.app i)
+     (W : Cell J) (i : ℤ) (x : (u M m).hcell W i) :
+-    g.hcell W i (wrapped h r W i x) = wrapped h' r' W i x :=
+-  h.pullD_natural r h' r' g φ e ec ej W i x
+-
+-lemma wrapped_apply (W : Cell J) (i : ℤ) (x : (u M m).hcell W i) :
+-    wrapped h r W i x = (h.pullD r).hcell W i x := rfl
++    g.hcell W i (wrapped h r W i x) = wrapped h' r' W i x := by
++  have hg := congrArg (fun z : Cx.NatX (DR X) (DR Y) =>
++    (W.cohNat z).H i ((h.pullD r).hcell W i x)) g.dr_eq
++  exact (congrArg (g.hcell W i) (wrapped_apply h r W i x)).trans
++    (hg.trans ((h.pullD_natural r h' r' g φ e ec ej W i x).trans
++      (wrapped_apply h' r' W i x).symm))
+ 
+ lemma wrapped_localized [Facts] [Tray.Poincare.{0}] [IsNoetherianRing A]
+     {N : J ⥤ SchFT B} (a : SFT.CartNat (Sp.map σ) N M)
+@@ -160,11 +164,6 @@
+ 
+ def toBundle : D.H m →ₛₗ[scale p] S.Bundle c :=
+   wrapped D.over b S.markCell S.r
+-
+-set_option maxHeartbeats 700000 in
+-lemma toBundle_apply (x : D.H m) :
+-    D.toBundle b x = (D.pullBundle b).hcell S.markCell S.r x :=
+-  wrapped_apply D.over b S.markCell S.r x
+ 
+ variable {A : Type} [CommRing A]
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Relative/Reflect.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Relative/Reflect.lean
+@@ -33,12 +33,18 @@
+     {Z : J ⥤ SchFT (Qpbar p)}
+     {M : J ⥤ SchFT A} {α : A →+* W p} {σ : A →+* Qpbar p}
+ 
++private lemma openView_mapN (G : J ⥤ SchFT (Qpbar p)) (Y : Cell J) (i : ℤ)
++    (x : (Y.map G).HN i) :
++    openView G Y i ((openView G Y i).symm (Y.mapN G i x)) =
++      Piece.pin G Y i (Geo.N (Qpbar p)) x :=
++  ((openView G Y i).apply_symm_apply _).trans (Y.mapN_apply x)
++
+ set_option maxHeartbeats 450000 in
+ lemma openClass_mapN (Y : Cell J) (i : ℤ) (x : (Y.map Z).HN i) :
+-    openClass Z Y i (Y.mapN Z i x) = (Y.map Z).fromN i x := by
+-  have h : openView Z Y i (Y.mapN Z i x) = Piece.pin Z Y i (Geo.N (Qpbar p)) x :=
+-    Piece.view_hpre Z Y i (LogFam.coeffs (LogFam.ofSFT (Sp (Qpbar p)))) x
+-  exact (openClass_apply Z Y i (Y.mapN Z i x)).trans
++    openClass Z Y i ((openView Z Y i).symm (Y.mapN Z i x)) = (Y.map Z).fromN i x := by
++  have h : openView Z Y i ((openView Z Y i).symm (Y.mapN Z i x)) = Piece.pin Z Y i (Geo.N (Qpbar p)) x :=
++    openView_mapN Z Y i x
++  exact (openClass_apply Z Y i ((openView Z Y i).symm (Y.mapN Z i x))).trans
+     (congrArg ((Y.map Z).fromN i) ((congrArg (Piece.pin Z Y i (Geo.N (Qpbar p))).symm h).trans
+       ((Piece.pin Z Y i (Geo.N (Qpbar p))).symm_apply_apply x)))
+ 
+@@ -53,12 +59,20 @@
+ 
+ lemma agrees {m : ℕ} (r : Ready (fam Z) m) (Y : Cell J) (i : ℤ)
+     (y : (u M m).hcell Y i) :
+-    (overModel h e).Agrees (permits_units Z) m (ChartModel.wrapped h r Y i y) y := by
++    (overModel h e).Agrees (permits_units Z) m ((h.pullD r).hcell Y i y) y := by
+   subst σ
+-  change Matches (permits_units Z) (ChartModel.wrapped h r Y i y)
++  change Matches (permits_units Z) ((h.pullD r).hcell Y i y)
+     (((overModel h rfl).gen m).hcell Y i y)
+-  erw [ChartModel.wrapped_apply, Over.pullD, CDGACoeffs.Map.hcell_post]
++  erw [Over.pullD, CDGACoeffs.Map.hcell_post]
+   exact Matches.full (permits_units Z) (r.level (ident _)) _
++
++private lemma view_wrapped {I : Type*} [Category* I] {S : LogSch}
++    {B : Type} [CommRing B] (G : J ⥤ I) (F : I ⥤ LogFam S)
++    {s : S.X ⟶ Sp B} {τ : A →+* B} {k : spaceOf (G ⋙ F) ⟶ plain M} {m : ℕ}
++    (a : Over M (G ⋙ F) s τ k) (r : Ready (G ⋙ F) m)
++    (Y : Cell J) (i : ℤ) (y : (u M m).hcell Y i) :
++    evalView Y i G F ((a.pullD r).hcell Y i y) = ChartModel.wrapped a r Y i y :=
++  (ChartModel.wrapped_apply a r Y i y).symm
+ 
+ set_option maxHeartbeats 1200000 in
+ include e in
+@@ -69,9 +83,12 @@
+     {Y : Cell J} {i : ℤ} {x : (Y.map Z).HN i} {y : (u M m).hcell Y i}
+     (hx : Y.mapN Z i x = ChartModel.wrapped h r Y i y) :
+     Ticket pp m hl ((Y.map Z).fromN i x) y := by
+-  have ht : Ticket pp m hl (openClass Z Y i (ChartModel.wrapped h r Y i y)) y :=
++  have ht : Ticket pp m hl (openClass Z Y i ((h.pullD r).hcell Y i y)) y :=
+     pp.ticket (m := toLog j) hs hp sq hl (agrees h e r Y i y)
+-  have he := (openClass_mapN Y i x).symm.trans (congrArg (openClass Z Y i) hx)
++  have hv : openView Z Y i ((h.pullD r).hcell Y i y) = ChartModel.wrapped h r Y i y :=
++    view_wrapped Z (LogFam.ofSFT _) h r Y i y
++  have he := (openClass_mapN Y i x).symm.trans (congrArg (openClass Z Y i)
++    ((openView Z Y i).symm_apply_eq.mpr (hx.trans hv.symm)))
+   exact he.symm ▸ ht
+ 
+ end
+--- a/lean/OAI/NumberTheory/Transcendence/Deep/Tray/PDFil.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Deep/Tray/PDFil.lean
+@@ -270,10 +270,14 @@
+ 
+ variable (D)
+ 
++public theorem only_mul_right (I : Ideal A) (x y : A) (hy : y ∈ I) : y * x ∈ I := by
++  rw [mul_comm]
++  exact I.mul_mem_left _ hy
++
+ @[implicit_reducible] def onlyIdeal (i : ℕ) : (CDGA.only A).DGIdeal where
+   __ := (D.F i).toAddSubgroup
+   mul_mem_left' x _ := (D.F i).mul_mem_left x
+-  mul_mem_right' x _ := (D.F i).mul_mem_right x
++  mul_mem_right' x y hy := only_mul_right (D.F i) x y hy
+   sign_mem' hx := hx
+   d_mem' _ := (D.F i).zero_mem
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Exponential/RR/FParallel.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Exponential/RR/FParallel.lean
+@@ -345,8 +345,8 @@
+       obtain ⟨β,_,⟨b⟩⟩ := FreeCurve.exists_basis A σ
+       let f := (b.loops (a.extend σ)).symm
+       exact Group.fg_def.mp (Group.fg_of_surjective (f := f.toMonoidHom) f.surjective)
+-    choose s hs using t
+-    exact ⟨⟨fun σ => s σ, hs⟩, fun σ => (s σ).finite_toSet⟩
++    choose s hs hf using fun σ => (Subgroup.fg_iff _).mp (t σ)
++    exact ⟨⟨s, hs⟩, hf⟩
+   sheets _ b := ⟨finite_over _, equiv_sheet g a b⟩
+   conjugates _ _ _ _ v := bijective_conjugate v
+   horizontal _ _ _ _ _ _ _ _ h σ x T := by
+--- a/lean/OAI/NumberTheory/Transcendence/Geo/Deligne/AlgHodge.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Geo/Deligne/AlgHodge.lean
+@@ -115,8 +115,10 @@
+ lemma dRinc_unit (p : ℤ) :
+     (restrictMap (dRinc K p)).comp (dRFunit K p) =
+       (LogToD K).comp (Loginc K p) := by
+-  rw [dRFunit, dRinc, unit_naturality, LogToD, dRunit, restrict_fullUnit]
+-  rfl
++  exact (unit_naturality ((LogOpen K).comp (Loginc K p))).trans
++    ((Cx.NatX.comp_assoc (unit (restrictBasis (N K))) (LogOpen K) (Loginc K p)).symm.trans
++      (congrArg (fun f => (f.comp (LogOpen K)).comp (Loginc K p))
++        (restrict_fullUnit (N K)).symm))
+ 
+ variable {K}
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Geo/Katz/Fiber.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Geo/Katz/Fiber.lean
+@@ -1,4 +1,6 @@
+ module
++
++import OAI.NumberTheory.Transcendence.Deep.Absolute.Piece
+ 
+ public import OAI.NumberTheory.Transcendence.Geo.Katz.Disk
+ public import OAI.NumberTheory.Transcendence.Geo.Betti.ZigOps
+@@ -73,15 +75,75 @@
+ attribute [local irreducible]
+   CxSh.sectionCx CxSh.god CxSh.Arrow.rg CxSh.Hom.rg
+ 
++section
++variable {I : Type*} [Category* I] {S : LogSch}
++    (G : J ⥤ I) (F : I ⥤ LogFam S) (B : I ⥤ DiffSpace)
++    (α : K →+* S.X.𝒪.Sections) (b : DiffSpace.Scalars B ℂ)
++    (η : B ⟶ spaces F)
++
++private lemma holArrow :
++    (DiffSpace.allows (Functor.whiskerLeft G η)).map.arrow.cx =
++      (DiffSpace.deRham.nat η).pre G := rfl
++
++open Deep.Piece
++
++private def dview :
++    ((DiffSpace.deRham.coeffs B).pre G).hcell W i ≃+
++      Deep.Piece.H G W i (DiffSpace.derived.eval B) :=
++  view G W i (DiffSpace.deRham.coeffs B)
++
++private lemma holArrow_pre (x : hcell (G ⋙ F) W i) :
++    (DiffSpace.allows (Functor.whiskerLeft G η)).map.arrow.cx.hcell W i
++        (hcoeff (G ⋙ F) α W i x) =
++      ((DiffSpace.deRham.nat η).pre G).hcell W i (hcoeff (G ⋙ F) α W i x) :=
++  congrArg (fun u => u.hcell W i (hcoeff (G ⋙ F) α W i x)) (holArrow G F B η)
++
++private lemma reindexed_nat (A : I ⥤ DiffSpace) (v : B ⟶ A)
++    (x : ((DiffSpace.deRham.coeffs A).pre G).hcell W i) :
++    dview W i G B (((DiffSpace.deRham.nat v).pre G).hcell W i x) =
++    Deep.Piece.map G W i (DiffSpace.derived.nat v) (dview W i G A x) :=
++  (view_map G W i (DiffSpace.deRham.nat v) x).trans
++    (congrArg (fun q => Deep.Piece.map G W i q (dview W i G A x))
++      (DiffSpace.deRham.hyper_nat v).symm)
++
++private lemma viaForms (x : hcell (G ⋙ F) W i) :
++    dview W i G B ((DiffSpace.allows (Functor.whiskerLeft G η)).map.arrow.cx.hcell W i
++        (hcoeff (G ⋙ F) α W i x)) =
++    Deep.Piece.map G W i (DiffSpace.derived.nat η) x :=
++  (congrArg (dview W i G B) (holArrow_pre W i G F B α η x)).trans
++    (reindexed_nat W i G B (spaces F) η (hcoeff (G ⋙ F) α W i x))
++
++private lemma holScalar_rg :
++    (b.reindex G).over.constMap.single.rg = b.augment.whisker G.op :=
++  (b.reindex G).augment_eq.symm.trans (b.augment_reindex G)
++
++private lemma viaBetti (z : (W.coh (G.op ⋙ DiffSpace.Scalars.source B ℂ)).H i) :
++    dview W i G B ((b.reindex G).over.constMap.single.arrow.hcell W i z) =
++      Deep.Piece.map G W i b.augment z :=
++  (congrArg (dview W i G B) (DFunLike.congr_fun
++    (Coeffs.Hom.hcell_arrow (b.reindex G).over.constMap.single W i) z)).trans
++    (congrArg (fun u => dview W i G B ((W.cohNat u).H i z)) (holScalar_rg G B b))
++
++end
++
++private lemma compare_nat (x : hcell (alg Y) W i) :
++    dview W i Y (holSpaces κ) (compare κ Y W i x) =
++      Deep.Piece.map Y W i (NtoHol κ) x :=
++  (congrArg (dview W i Y (holSpaces κ)) (compare_apply κ Y W i x)).trans
++    (viaForms W i Y (ofSFT _) (holSpaces κ) (LogSch.spScalars K) (compareSpaces κ) x)
++
++private lemma betti_nat (z : W.HSh (an κ Y) ℂ i) :
++    dview W i Y (holSpaces κ) (betti κ Y W i z) =
++      Deep.Piece.map Y W i (toHol κ) z :=
++  viaBetti W i Y (holSpaces κ) (holScalars κ) z
++
+ set_option maxHeartbeats 800000 in
+ private lemma bridge (x : hcell (alg Y) W i) (z : W.HSh (an κ Y) ℂ i)
+     (h : compare κ Y W i x = betti κ Y W i z) :
+     (W.cohNat ((NtoHol κ).whisker Y.op)).H i x =
+       (W.cohNat ((toHol κ).whisker Y.op)).H i z := by
+-  have ex : compare κ Y W i x = (W.cohNat ((NtoHol κ).whisker Y.op)).H i x := rfl
+-  have ez : betti κ Y W i z = (W.cohNat ((toHol κ).whisker Y.op)).H i z :=
+-    (DFunLike.congr_fun (Coeffs.Hom.hcell_arrow (c κ Y).single W i) z).trans rfl
+-  exact ex.symm.trans (h.trans ez)
++  exact (compare_nat κ Y W i x).symm.trans
++    ((congrArg (dview W i Y (holSpaces κ)) h).trans (betti_nat κ Y W i z))
+ 
+ attribute [local irreducible] compare betti toHol
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/Groups/Torus/Split.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Groups/Torus/Split.lean
+@@ -136,7 +136,7 @@
+   have he : Subgroup.closure t = characters X :=
+     le_antisymm ((Subgroup.closure_le _).mpr hs) (fun χ hχ =>
+       mem_closure_characters t (fun _ h => hs h) hχ (fun x hx => ht x hx χ hχ))
+-  exact ⟨hfin.toFinset, by rw [Finite.coe_toFinset, he]⟩
++  exact (Subgroup.fg_iff _).mpr ⟨t, he, hfin⟩
+ 
+ lemma finite_characters_module : Module.Finite ℤ (Additive (characters X)) := by
+   have := (Group.fg_iff_subgroup_fg _).mpr (fg_characters (X := X))
+--- a/lean/OAI/NumberTheory/Transcendence/MixedTate/KTheory/ConstructionMonoid.lean
++++ b/lean/OAI/NumberTheory/Transcendence/MixedTate/KTheory/ConstructionMonoid.lean
+@@ -300,7 +300,8 @@
+   intro i x
+   obtain ⟨s,y,e⟩ := chains_union_H f (fun _ => Subtype.val_injective) mono.directed_le union x
+   change (barMap (f s).toFunctor).H i y = x at e
+-  have : Group.FG (S s) := (Group.fg_iff_subgroup_fg _).mpr ⟨s, rfl⟩
++  have : Group.FG (S s) := (Group.fg_iff_subgroup_fg _).mpr
++    ((Subgroup.fg_iff _).mpr ⟨(s : Set G), rfl, s.finite_toSet⟩)
+   rw [← e, ← square, fg, map_rat_smul]
+ 
+ /-! ## General monoid via groupification -/
+--- a/lean/OAI/NumberTheory/Transcendence/MixedTate/MT/EvaluationProof.lean
++++ b/lean/OAI/NumberTheory/Transcendence/MixedTate/MT/EvaluationProof.lean
+@@ -22,6 +22,8 @@
+ -/
+ 
+ noncomputable section
++
++set_option synthInstance.maxHeartbeats 100000
+ 
+ namespace OAI.NumberTheory.Transcendence.MixedTate.MT
+ 
+--- a/lean/OAI/NumberTheory/Transcendence/MixedTate/Obstruction/EngineBook.lean
++++ b/lean/OAI/NumberTheory/Transcendence/MixedTate/Obstruction/EngineBook.lean
+@@ -177,9 +177,18 @@
+ lemma trim_tensor :
+     c.trim K (tmul (tpow c.Y c.p) (c.idOn K)) = (c.book K).tensor := by
+   funext x
+-  simp only [trim, valid, tmul_apply, fetch, Y, delta, idOn, wire,
+-    Book.tensor, tpi_apply, Label.tensor, triple, Finset.prod_boole]
+-  erw [@Finset.prod_boole]
++  have hY (w : Fin c.p → c.Target) :
++      tpow c.Y c.p w =
++        if ∀ l, (w l).1 = (w l).2.1 ∧ (w l).1.1 = (w l).2.2 then 1 else 0 := by
++    unfold tpow tpi
++    split_ifs with h
++    · exact Finset.prod_eq_one fun l _ => by simp only [Y, delta, if_pos (h l)]
++    · obtain ⟨l, hl⟩ := not_forall.mp h
++      exact Finset.prod_eq_zero (Finset.mem_univ l) (by simp only [Y, delta, if_neg hl])
++  simp only [trim, valid, tmul_apply]
++  rw [hY]
++  simp only [fetch, idOn, wire, Book.tensor, tpi_apply, Label.tensor, triple,
++    Finset.prod_boole]
+   simp only [ite_mul, one_mul, zero_mul, ← ite_and, Prod.mk.injEq,
+     Finset.mem_univ, forall_const]
+   refine @if_congr _ _ _ ?_ ?_ _ _ _ _ ?_ rfl rfl
+--- a/lean/OAI/NumberTheory/Transcendence/Modularity/EC/TateEquation.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Modularity/EC/TateEquation.lean
+@@ -17,6 +17,7 @@
+ -/
+ 
+ @[expose] public section
++set_option synthInstance.maxHeartbeats 160000
+ noncomputable section
+ 
+ namespace OAI.NumberTheory.Transcendence.Modularity.EC.TateCurve.Level
+--- a/lean/OAI/NumberTheory/Transcendence/Modularity/EC/TateRing.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Modularity/EC/TateRing.lean
+@@ -18,6 +18,7 @@
+ -/
+ 
+ @[expose] public section
++set_option synthInstance.maxHeartbeats 160000
+ noncomputable section
+ 
+ namespace OAI.NumberTheory.Transcendence.Modularity.EC.TateCurve.Level
+--- a/lean/OAI/NumberTheory/Transcendence/MumfordTate/Refine/Sign.lean
++++ b/lean/OAI/NumberTheory/Transcendence/MumfordTate/Refine/Sign.lean
+@@ -115,7 +115,16 @@
+ 
+ theorem erase_lower (a : Cube (Rest i)) (j : Rest i) :
+     erase ((lower i).obj a) j.1 = (lower i).obj (erase a j) :=
+-  congrArg op (Finset.map_erase (Function.Embedding.subtype _) _ j).symm
++  by
++    apply unop_injective
++    dsimp [erase, lower]
++    ext x
++    simp only [Finset.mem_erase, Finset.mem_map]
++    constructor
++    · rintro ⟨hne, y, hy, rfl⟩
++      exact ⟨y, ⟨fun e => hne (congrArg Subtype.val e), hy⟩, rfl⟩
++    · rintro ⟨y, ⟨hne, hy⟩, rfl⟩
++      exact ⟨fun e => hne (Subtype.ext e), y, hy, rfl⟩
+ 
+ theorem sign_lower (a : Cube (Rest i)) (j : Rest i) :
+     sign ((lower i).obj a) j.1 = sign a j := by
+@@ -157,7 +166,7 @@
+   unfold δ
+   rw [sum_lower]
+   simp_rw [erase_lower, (lower_injective i).eq_iff, sign_lower]
+-  congr 1
++  congr 1 <;> funext x <;> split_ifs <;> rfl
+ 
+ theorem δ_lower_upper (a b : Cube (Rest i)) :
+     δ ((lower i).obj a) ((upper i).obj b) = 0 :=
+--- a/lean/OAI/NumberTheory/Transcendence/Schanuel/TensorHeight/FiniteGeneration.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Schanuel/TensorHeight/FiniteGeneration.lean
+@@ -28,7 +28,7 @@
+ /-- Gordan's lemma, here with a single inequality. -/
+ theorem fg_cut (w : M →* Multiplicative ℤ) {P : Submonoid M} (hP : P.FG) :
+     (cut w P).FG := by
+-  obtain ⟨s, rfl⟩ := hP
++  obtain ⟨s, rfl⟩ := Submonoid.isMulFG_iff.mp hP
+   -- Use multiplicity vectors on s plus a slot for leftover weight.
+   let G := Multiplicative (Option s → ℕ)
+   have : WellQuasiOrderedLE G := inferInstanceAs (WellQuasiOrderedLE (Option s → ℕ))
+--- a/lean/OAI/NumberTheory/Transcendence/Schanuel/TensorHeight/Weights.lean
++++ b/lean/OAI/NumberTheory/Transcendence/Schanuel/TensorHeight/Weights.lean
+@@ -107,7 +107,7 @@
+       Submonoid.closure_le.mpr Set.inter_subset_right,
+       c, fun n x hx => g (ofAdd n, x) (words_iff.mp hx)⟩
+     have f := fs.inter_of_left (P.bank b)
+-    exact ⟨f.toFinset, by rw [f.coe_toFinset]; rfl⟩
++    exact Submonoid.isMulFG_iff.mpr ⟨f.toFinset, by rw [f.coe_toFinset]; rfl⟩
+   · rintro _ ⟨⟨n,x⟩, ⟨hx, hn⟩, rfl⟩
+     obtain ⟨c, h⟩ := (hb n x hx).liquid
+     obtain ⟨s, fs, g⟩ := cash (δ:=δ) (c:=c) hn h
+@@ -135,7 +135,7 @@
+       (∀ n x, (n,x) ∈ B → ∀ i, P.price i x ≤ n * b i) ∧
+       ∀ n x j, issues M n x j → 0 ≤ j → x ∈ Words B n := by
+   let w : GradedTensor K S →* _ := MonoidHom.snd _ _
+-  obtain ⟨s, hs⟩ := fg_cut w fg
++  obtain ⟨s, hs⟩ := Submonoid.isMulFG_iff.mp (fg_cut w fg)
+   let B : Alpha K S := (fun t => (toAdd t.1.1, t.1.2)) '' (s : Set (GradedTensor K S))
+   have good (t) (ht : t ∈ (s : Set (GradedTensor K S))) :
+       t ∈ P.bank b ∧ 0 ≤ toAdd t.2 := by
