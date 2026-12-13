@@ -36,7 +36,7 @@ sources:
     type: "web page"
     id: "https://github.com/openai/math/tree/0a7d702"
     relationship: "background"
-    note: "OpenAI's paper proof of Schanuel's conjecture. The Lean theorems here keep Schanuel's conjecture as a hypothesis."
+    note: "OpenAI's claimed paper proof of Schanuel's conjecture; its status is not settled. The Lean theorems here keep Schanuel's conjecture as a hypothesis and use only the openai/math Lean proof of the rational independence of prime logarithms."
   - title: "The denominators of harmonic numbers"
     authors:
       - "P. Shiu"
@@ -54,7 +54,7 @@ sources:
 related_formalizations:
   - id: "https://github.com/google-deepmind/formal-conjectures/blob/599cfdfc8758de33186b134b3da34563305b7e9c/FormalConjectures/ErdosProblems/291.lean"
     relationship: "other"
-    note: "formal-conjectures (commit 599cfdf): `L`, `a`, `Erdos291.erdos_291.variants.wu_yan` and `Erdos291.erdos_291.variants.shiu_heuristic_asymptotic`. The definitions and the compared statements are copied from this file."
+    note: "formal-conjectures (commit 599cfdf): `L`, `a`, `Erdos291.erdos_291.variants.wu_yan` and `Erdos291.erdos_291.variants.shiu_heuristic_asymptotic`. Copied from this file: the definitions `L` and `a`, the statement `wu_yan` (verbatim) and the Shiu heuristic. `wu_yan_of_schanuel` (the Wu-Yan conclusion under Schanuel's conjecture) and `not_shiu_of_schanuel` (the Shiu heuristic negated under Schanuel's conjecture) are adaptations."
   - id: "https://github.com/openai/math/tree/0a7d702/lean/OAI/NumberTheory/Transcendence"
     relationship: "builds-on"
     note: "openai/math (commit 0a7d702): the rational independence of prime logarithms. The five files of its import closure are under `OAI/`, unchanged, with their SHA256SUMS and license."
