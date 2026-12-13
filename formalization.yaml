@@ -58,6 +58,9 @@ related_formalizations:
   - id: "https://github.com/openai/math/tree/0a7d702/lean/OAI/NumberTheory/Transcendence"
     relationship: "builds-on"
     note: "openai/math (commit 0a7d702): the rational independence of prime logarithms. The five files of its import closure are under `OAI/`, unchanged, with their SHA256SUMS and license."
+  - id: "https://palomar-registry.org/entry.html?id=PALOMAR-2026-11-28-000053"
+    relationship: "other"
+    note: "Palomar entry PALOMAR-2026-11-28-000053 (8xp4jtb47i5h/erdos291-lean): a different variant of Erdős Problem 291, Steinerberger's criterion (Erdos291.erdos_291.variants.steinerberger_generalization). Not formalized here."
 status:
   scope: "Two variants of Erdős Problem 291 (formal-conjectures erdos_291.variants.wu_yan, and the negation of erdos_291.variants.shiu_heuristic_asymptotic), conditional on Schanuel's conjecture."
   sorry_count: 0
